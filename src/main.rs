@@ -101,7 +101,7 @@ fn main() {
         // Convert string literals to byte slices
         let id = "splitbam";
         let pn = "splitbam";
-        let vn = "0.1.0";
+        let vn = env!("CARGO_PKG_VERSION");
         let cl = command_line.as_str();
 
         // Create a new program group record
