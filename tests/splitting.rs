@@ -133,3 +133,33 @@ fn reports_corrupted_input_once_instead_of_looping_forever() {
 
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn pg_header_records_the_crate_version() {
+    let dir: PathBuf = std::env::temp_dir().join(format!(
+        "splitubam_test_pg_version_{}",
+        std::process::id()
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    let input = dir.join("input.bam");
+    write_sample_bam(&input, 10);
+
+    let (code, stdout, stderr) = run_splitubam(&dir, &input, 2);
+    assert_eq!(code, Some(0), "stdout: {stdout}\nstderr: {stderr}");
+
+    let expected_vn = format!("VN:{}", env!("CARGO_PKG_VERSION"));
+    for chunk in ["001.input.bam", "002.input.bam"] {
+        let reader = bam::Reader::from_path(dir.join(chunk)).unwrap();
+        let header = String::from_utf8(reader.header().as_bytes().to_vec()).unwrap();
+        let pg_line = header
+            .lines()
+            .find(|line| line.starts_with("@PG") && line.contains("ID:splitbam"))
+            .unwrap_or_else(|| panic!("no splitbam @PG line in {chunk}:\n{header}"));
+        assert!(
+            pg_line.split('\t').any(|field| field == expected_vn),
+            "expected {expected_vn} in {chunk} @PG line: {pg_line}"
+        );
+    }
+
+    std::fs::remove_dir_all(&dir).ok();
+}
