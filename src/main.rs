@@ -37,7 +37,22 @@ fn main() {
     // This could be estimated instead
     let mut bam2 = bam::Reader::from_path(&path).unwrap();
     bam2.set_thread_pool(&thread_pool).unwrap();
-    let number_of_records = bam2.records().count();
+    let mut count_record = rust_htslib::bam::Record::new();
+    let mut number_of_records: usize = 0;
+    loop {
+        match bam2.read(&mut count_record) {
+            None => break,
+            Some(Ok(())) => number_of_records += 1,
+            Some(Err(err)) => {
+                eprintln!(
+                    "Error reading record {} while counting records: {} (input may be truncated or corrupted)",
+                    number_of_records + 1,
+                    err
+                );
+                std::process::exit(1);
+            }
+        }
+    }
 
     // Get the current time after executing the line of code
     let end_time = Instant::now();
@@ -114,12 +129,25 @@ fn main() {
     // Write records to file
     let mut record = rust_htslib::bam::Record::new();
     let mut i = 0;
-    while let Some(_r) = bam.read(&mut record) {
-        let chunk_index = i / chunk_size + 1;
-        let mut writer = writers[chunk_index - 1].as_ref().unwrap().borrow_mut();
-        i += 1;
-        if let Err(err) = writer.write(&mut record) {
-            eprintln!("Error writing record: {}", err);
+    loop {
+        match bam.read(&mut record) {
+            None => break,
+            Some(Err(err)) => {
+                eprintln!(
+                    "Error reading record {}: {} (input may be truncated or corrupted)",
+                    i + 1,
+                    err
+                );
+                std::process::exit(1);
+            }
+            Some(Ok(())) => {
+                let chunk_index = i / chunk_size + 1;
+                let mut writer = writers[chunk_index - 1].as_ref().unwrap().borrow_mut();
+                i += 1;
+                if let Err(err) = writer.write(&mut record) {
+                    eprintln!("Error writing record: {}", err);
+                }
+            }
         }
     }
 }
